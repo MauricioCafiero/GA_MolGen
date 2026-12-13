@@ -1,10 +1,15 @@
 # GA_MolGen
 
 A genetic algorithm for molecular generation. Give it a seed set of molecules;
-it fragments them into chemical building blocks, recombines those building
-blocks into new molecules, and breeds the fittest ones — where fitness is an
-AutoDock Vina docking score against your receptor — until it has produced a
-library of candidates worth a closer look.
+it cuts them into chemical building blocks, recombines those blocks into new
+molecules, and breeds the molecules that measure best — until it has produced
+a library of candidates worth a closer look.
+
+What "measures best" is entirely up to you: every candidate is scored by a
+pluggable fitness test behind a one-method Python interface
+([your own test](#using-your-own-fitness-test) is ~20 lines of code). The
+shipped test docks each candidate into a protein binding site with AutoDock
+Vina — the classic measure of a molecule worth making — and is the default.
 
 ## How it works
 
@@ -18,18 +23,31 @@ library of candidates worth a closer look.
   where BRICS cut it, so later assembly bonds in exactly the right place
   rather than guessing.
 
-**2. Evolution** (`ga-molgen ga`). A molecule's *genome* is one scaffold plus up
-to three substituents at open ring positions. The GA assembles the genome with
-RDKit and scores the assembled molecule. Individuals are selected by
-tournament, paired by crossover (two parents on the same scaffold mix their
-substituents per-position; parents on different scaffolds exchange one
-substituent), and mutated by one of four operators — swap the scaffold; add,
-remove or replace a substituent. Search runs over several small island
-populations with elitism, which produces more distinct molecules than a single
-converging population.
+**2. Evolution** (`ga-molgen ga`). A molecule's *genome* is one scaffold plus
+up to three substituents at open ring positions. The GA assembles the genome
+with RDKit and scores the assembled molecule through the fitness test.
+Individuals are selected by tournament, paired by crossover (two parents on
+the same scaffold mix their substituents per-position; parents on different
+scaffolds exchange one substituent), and mutated by one of four operators —
+swap the scaffold; add, remove or replace a substituent. Search runs over
+several small island populations with elitism, which produces more distinct
+molecules than a single converging population.
 
-**3. Fitness**. Every assembled molecule goes through one scoring path, so
-scores are comparable across the whole run:
+Generated molecules are constrained by a **molecule specification** — defaults
+8–45 heavy atoms and ≤ 600 Da, small-molecule/drug-like. Override per run with
+`--min-heavy-atoms`, `--max-heavy-atoms` and `--max-mw` — or widen it to
+materials, peptides, whatever your task needs.
+
+**3. Fitness.** The GA knows nothing about scoring: it consumes one number per
+molecule, lower is better. Whatever the test does behind that number — docking,
+a trained ML model, physics, a synthetic-property penalty — is invisible to the
+search, and results are cached by canonical SMILES, so a molecule reached twice
+is never scored twice. Every score is appended to the results CSV as it
+happens; a killed run can be relaunched and resumes exactly where it stopped.
+
+### The shipped fitness test: AutoDock Vina
+
+The default test puts each candidate where a campaign would test it:
 
 - SMILES → 3D conformer (RDKit ETKDG + MMFF) → PDBQT, via Open Babel
 - receptor PDB → rigid PDBQT, via Open Babel
@@ -38,15 +56,14 @@ scores are comparable across the whole run:
   centre becomes the fitness; both the raw top-pose score and the in-site score
   are always recorded, so the filter's effect is auditable
 
-Fitness is **lower = better** (as for docking scores), and results are cached
-by canonical SMILES, so a molecule reached twice is never scored twice. Every
-score is appended to the results CSV as it happens, a killed run can be
-relaunched and resumes exactly where it stopped.
+A molecule whose best pose falls outside the pocket is recorded but scored
+unusable (fitness `None`), because a top-ranked score for a pose sprawling out
+of the site is the one artefact a box and a site filter exist to exclude.
 
 ## Installation
 
 Requirements: Python ≥ 3.10, **rdkit**, **openbabel** (the `obabel` CLI) and
-an **AutoDock Vina ≥ 1.2** binary.
+an external binary for the docking test only.
 
 ```sh
 git clone https://github.com/MauricioCafiero/GA_MolGen
@@ -56,7 +73,7 @@ source .venv/bin/activate
 pip install -e .          # installs rdkit + openbabel-wheel and the ga-molgen CLI
 ```
 
-`openbabel-wheel` provides the `obabel` command. Install Vina from conda-forge
+`openbabel-wheel` provides the `obabel` command. Install vina from conda-forge
 (e.g. `mamba install -n my_env -c conda-forge vina`) or however you prefer, and
 make it discoverable: either put it on `PATH` or point `VINA_BIN` at it:
 
@@ -64,7 +81,8 @@ make it discoverable: either put it on `PATH` or point `VINA_BIN` at it:
 export VINA_BIN=/path/to/vina
 ```
 
-Test that everything is wired:
+Test that everything is wired (`--fitness random` needs NONE of the above —
+see [Custom fitness](#using-your-own-fitness-test)):
 
 ```sh
 .venv/bin/pytest tests/          # docking test auto-skips if vina is absent
@@ -84,7 +102,7 @@ ga-molgen fragment --seeds examples/sult1a3/seeds.csv --out fragments.csv
 
 # 2. evolve against the receptor
 ga-molgen ga --fragments fragments.csv --config examples/sult1a3/sult1a3.json \
-    --islands 4 --pop 20 --gens 5 --workdir out
+    --islands 2 --pop 8 --gens 2 --cpu 4 --workdir out
 
 # 3. look at the results
 head out/ga_results.csv
@@ -103,16 +121,27 @@ mol00008,NCCc1ccc2c(=O)cc(-c3ccccc3-c3c[nH]c4ccc(O)cc34)oc2c1,1,0,30,-9.90,-9.90
 mol00029,O=C(C=Cc1ccc(-c2ccc(F)cc2F)cc1)OCCCc1cccs1,2,1,27,-9.87,-9.87,...
 ```
 
-Docked poses are saved to `out/poses/*.sdf` for inspection. Production runs
-are the same shape, larger: `--islands 8 --pop 50 --gens 14 --target-molecules
-1000` runs hundreds of hours of docking; size it to your patience.
+The three best of that run, rendered with the pocket:
+
+| | |
+|---|---|
+| ![top pose](examples/sult1a3/figures/top1.png) | ![top2](examples/sult1a3/figures/top2.png) |
+| ![top3](examples/sult1a3/figures/top3.png) | ![site overview](examples/sult1a3/figures/site_overview.png) |
+
+Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py):
+
+```sh
+~/miniforge3/envs/pymol-render/bin/pymol -cq scripts/render_top_poses.py -- \
+    --results out/ga_results.csv --poses out/poses \
+    --receptor examples/sult1a3/receptor.pdb --out out/figures
+```
+
+Production runs are the same shape, larger: `--islands 8 --pop 50 --gens 14
+--target-molecules 1000` runs hundreds of hours of docking; size it to your
+patience.
 
 Your own seeds only need a CSV with a `smiles` column; your own target needs
 a receptor PDB and a box config JSON.
-
-Generated molecules are constrained by a **molecule specification** —
-defaults 8–45 heavy atoms and ≤ 600 Da, small-molecule/drug-like. Override
-per run with `--min-heavy-atoms`, `--max-heavy-atoms` and `--max-mw`.
 
 ## Using your own target
 
@@ -153,9 +182,9 @@ class ShapeFitness(FitnessTest):
 
 `fitness` is **minimised** (lower = better, as for docking scores) — if your
 test scores in a direction where higher is better, return the negative. Return
-`None` for a molecule that cannot be used, and
-the GA treats it as unfit. Extra returned keys are written alongside. Register
-your test in a small script, then run the search from Python:
+`None` for a molecule that cannot be used; the GA treats it as unfit. Extra
+returned keys are written alongside. Register your test in a small script,
+then run the search from Python:
 
 ```python
 from ga_molgen import fragments, ga
@@ -163,14 +192,16 @@ import myfitness
 
 lib, _, _ = fragments.fragment_seeds_to_csv(["seeds.csv"], "fragments.csv")
 evaluator = ga.Evaluator(lib, myfitness.ShapeFitness(), "ga_results.csv")
-best, best_fitness = ga.run_search(lib, evaluator, islands=4, pop_size=20, gens=5)
+best, best_fitness, _ = ga.run_search(lib, evaluator, islands=4, pop_size=20,
+                                      gens=5)
 ga.write_results(evaluator.cache.values(), "ga_results.csv", evaluator.extra_columns)
 evaluator.close()
 ```
 
 Two tests ship built in: `vina_docking` (the default) and `random`, a
 deterministic stand-in that needs no external tools — handy for a pipeline
-smoke test (`ga-molgen ga --fitness random ...`) on any machine.
+smoke test (`ga-molgen ga --fitness random ...`) on any machine, and as the
+template for a real custom test.
 
 ## CLI reference
 
@@ -201,14 +232,14 @@ ga-molgen ga --fragments fragments.csv --config target.json
 
 ## Limitations
 
-- Fitness is Vina's fast, approximate scoring function: it ranks candidates,
-  it does not predict affinity. Anything near the top deserves a closer
-  look (more exhaustive docking, MD, etc.), not a synthesis order.
+- The shipped fitness is Vina's fast, approximate scoring function: it ranks
+  candidates, it does not predict affinity. Anything near the top deserves a
+  closer look (more exhaustive docking, MD, etc.), not a synthesis order.
 - The GA explores combinations of seed scaffolds and substituents — its
   chemical space is bounded by the seed set. Broader scaffolds need broader
   seeds.
-- One receptor per `ga-molgen ga` run: multi-target de-prioritisation means
-  running one search per target and comparing the result files.
+- The in-site filter and box settings assume a known binding site; a target
+  without one needs a blind-pose workflow first.
 
 ## License
 
