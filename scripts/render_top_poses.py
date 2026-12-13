@@ -3,10 +3,10 @@
 Takes a ga_results.csv (as written by `python -m ga_molgen.cli ga`), a
 directory of pose SDFs and the receptor PDB, ranks rows by fitness, and renders:
 
-  <out>/top1.png            the best molecule in its site (cartoon + pocket
+  <out>/best.png            the best molecule in its site (cartoon + pocket
                             surface, ligand sticks, element-coloured)
-  <out>/top2.png, top3.png  the next two
-  <out>/site_overview.png   pocket surface with all top three overlaid, and
+  <out>/second.png, third.png  the next two
+  <out>/overlay.png         pocket surface with all top three overlaid, and
                             (--crystal-ligand given) the site's own
                             crystallographic ligand in magenta for comparison
 
@@ -113,10 +113,11 @@ def main():
         cmd.color("magenta", "elem C and crystal")
 
     # --- one image per ligand
-    for obj in objects:
+    rank_names = ("best", "second", "third")
+    for i, obj in enumerate(objects, 1):
         pocket_scene(obj, objects)
         cmd.ray(1200, 900)
-        cmd.png(os.path.join(out, f"{obj}.png"), dpi=300)
+        cmd.png(os.path.join(out, f"{rank_names[i - 1]}.png"), dpi=300)
 
     # --- overview: pocket with all top ligands together
     cmd.hide("everything")
@@ -133,7 +134,7 @@ def main():
     cmd.orient("top1")
     cmd.zoom("top1", 8)
     cmd.ray(1200, 900)
-    cmd.png(os.path.join(out, "site_overview.png"), dpi=300)
+    cmd.png(os.path.join(out, "overlay.png"), dpi=300)
 
     print(f"rendered {len(objects)} top poses -> {out}")
 
