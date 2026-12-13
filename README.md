@@ -13,7 +13,7 @@ Vina — the classic measure of a molecule worth making — and is the default.
 
 ## How it works
 
-**1. Fragmentation** (`ga-molgen fragment`). Every seed molecule is cut two ways:
+**1. Fragmentation** (`python -m ga_molgen.cli fragment`). Every seed molecule is cut two ways:
 
 - **Scaffolds** — the Bemis–Murcko ring systems of the seeds. These are the
   backbones the GA will build on.
@@ -23,7 +23,7 @@ Vina — the classic measure of a molecule worth making — and is the default.
   where BRICS cut it, so later assembly bonds in exactly the right place
   rather than guessing.
 
-**2. Evolution** (`ga-molgen ga`). A molecule's *genome* is one scaffold plus
+**2. Evolution** (`python -m ga_molgen.cli ga`). A molecule's *genome* is one scaffold plus
 up to three substituents at open ring positions. The GA assembles the genome
 with RDKit and scores the assembled molecule through the fitness test.
 Individuals are selected by tournament, paired by crossover (two parents on
@@ -62,15 +62,15 @@ of the site is the one artefact a box and a site filter exist to exclude.
 
 ## Installation
 
-Requirements: Python ≥ 3.10, **rdkit**, **openbabel** (the `obabel` CLI) and
-an external binary for the docking test only.
+Requirements: Python ≥ 3.10, **rdkit**, **openbabel** (the `obabel` CLI) and —
+for the docking test only — an external AutoDock Vina ≥ 1.2 binary.
 
 ```sh
 git clone https://github.com/MauricioCafiero/GA_MolGen
 cd GA_MolGen
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .          # installs rdkit + openbabel-wheel and the ga-molgen CLI
+pip install -r requirements.txt   # rdkit, openbabel-wheel, pytest
 ```
 
 `openbabel-wheel` provides the `obabel` command. Install vina from conda-forge
@@ -81,12 +81,17 @@ make it discoverable: either put it on `PATH` or point `VINA_BIN` at it:
 export VINA_BIN=/path/to/vina
 ```
 
-Test that everything is wired (`--fitness random` needs NONE of the above —
-see [Custom fitness](#using-your-own-fitness-test)):
+The `--fitness random` mode needs none of the above, so you can try the
+pipeline on a bare machine (see [Custom fitness](#using-your-own-fitness-test)).
+
+Test that everything is wired:
 
 ```sh
 .venv/bin/pytest tests/          # docking test auto-skips if vina is absent
 ```
+
+All commands below run from the repository root, in the usual form
+`python -m ga_molgen.cli <fragment|ga> ...`.
 
 ## Quickstart: a worked example on SULT1A3
 
@@ -98,10 +103,10 @@ cofactor still in place — `sult1a3.json`).
 
 ```sh
 # 1. fragment the seeds
-ga-molgen fragment --seeds examples/sult1a3/seeds.csv --out fragments.csv
+python -m ga_molgen.cli fragment --seeds examples/sult1a3/seeds.csv --out fragments.csv
 
 # 2. evolve against the receptor
-ga-molgen ga --fragments fragments.csv --config examples/sult1a3/sult1a3.json \
+python -m ga_molgen.cli ga --fragments fragments.csv --config examples/sult1a3/sult1a3.json \
     --islands 2 --pop 8 --gens 2 --cpu 4 --workdir out
 
 # 3. look at the results
@@ -172,7 +177,7 @@ from ga_molgen.fitness import FitnessTest, register
 
 @register
 class ShapeFitness(FitnessTest):
-    name = "shape"          # select with: ga-molgen ga --fitness shape
+    name = "shape"          # select with: python -m ga_molgen.cli ga --fitness shape
     columns = ["volume"]     # extra columns written to the results CSV
 
     def score(self, smiles):
@@ -200,17 +205,17 @@ evaluator.close()
 
 Two tests ship built in: `vina_docking` (the default) and `random`, a
 deterministic stand-in that needs no external tools — handy for a pipeline
-smoke test (`ga-molgen ga --fitness random ...`) on any machine, and as the
+smoke test (`python -m ga_molgen.cli ga --fitness random ...`) on any machine, and as the
 template for a real custom test.
 
 ## CLI reference
 
 ```
-ga-molgen fragment --seeds SEEDS.CSV [--seeds MORE.CSV ...]
+python -m ga_molgen.cli fragment --seeds SEEDS.CSV [--seeds MORE.CSV ...]
                    [--out fragments.csv] [--max-sub-heavy 10]
                    [--min-count 2] [--max-scaffolds 200] [--max-subs 200]
 
-ga-molgen ga --fragments fragments.csv --config target.json
+python -m ga_molgen.cli ga --fragments fragments.csv --config target.json
              [--workdir DIR] [--fitness vina_docking|random|...]
              [--islands 4] [--pop 20] [--gens 5] [--max-substituents 3]
              [--target-molecules N]

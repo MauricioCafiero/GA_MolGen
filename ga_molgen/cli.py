@@ -1,7 +1,7 @@
 """Command-line entry point. Two subcommands:
 
-    ga-molgen fragment   seed SMILES CSV -> fragments.csv
-    ga-molgen ga         fragments.csv + receptor config -> results.csv
+    python -m ga_molgen.cli fragment   seed SMILES CSV -> fragments.csv
+    python -m ga_molgen.cli ga         fragments.csv + receptor config -> results.csv
 """
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def cmd_ga(args):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        prog="ga-molgen",
+        prog="python -m ga_molgen.cli",
         description="A genetic algorithm for molecular generation: fragment "
                     "a seed set, evolve scaffold+substituent molecules, score "
                     "them with a pluggable fitness test (AutoDock Vina by "
@@ -153,7 +153,7 @@ def main(argv=None):
 
     p_ga = sub.add_parser("ga", help="run the genetic algorithm")
     p_ga.add_argument("--fragments", required=True,
-                      help="fragments.csv from `ga-molgen fragment`")
+                      help="fragments.csv from `python -m ga_molgen.cli fragment`")
     p_ga.add_argument("--config", required=True,
                       help="receptor/box JSON: {receptor_pdb, center, "
                            "box_edge, site_radius}")
