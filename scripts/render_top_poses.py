@@ -8,9 +8,9 @@ SDFs and the receptor PDB, ranks rows by fitness, and renders:
   <out>/top2.png, top3.png  the next two
   <out>/site_overview.png   pocket surface with all top three overlaid
 
-Run with the PyMOL interpreter, NOT the repo venv:
+Run with a PyMOL interpreter, NOT the repo venv:
 
-    ~/miniforge3/envs/pymol-render/bin/pymol -cq scripts/render_top_poses.py -- \
+    pymol -cq scripts/render_top_poses.py -- \
         --results out/ga_results.csv --poses out/poses \
         --receptor examples/sult1a3/receptor.pdb --out out/figures
 """

@@ -81,8 +81,9 @@ make it discoverable: either put it on `PATH` or point `VINA_BIN` at it:
 export VINA_BIN=/path/to/vina
 ```
 
-The `--fitness random` mode needs none of the above, so you can try the
-pipeline on a bare machine (see [Custom fitness](#using-your-own-fitness-test)).
+The `--fitness random` mode needs neither external binary (no vina, no
+obabel), so with rdkit alone you can run the whole pipeline anywhere
+(see [Custom fitness](#using-your-own-fitness-test)).
 
 Test that everything is wired:
 
@@ -102,8 +103,10 @@ on the crystallographic dopamine (the catechol substrate site with the PAP
 cofactor still in place — `sult1a3.json`).
 
 ```sh
-# 1. fragment the seeds
-python -m ga_molgen.cli fragment --seeds examples/sult1a3/seeds.csv --out fragments.csv
+# 1. fragment the seeds (--min-count 1: 58 seeds is a small set, so the
+#    default "seen at least twice" would drop most of the vocabulary)
+python -m ga_molgen.cli fragment --seeds examples/sult1a3/seeds.csv \
+    --out fragments.csv --min-count 1
 
 # 2. evolve against the receptor
 python -m ga_molgen.cli ga --fragments fragments.csv --config examples/sult1a3/sult1a3.json \
@@ -133,17 +136,18 @@ The three best of that run, rendered with the pocket:
 | ![top pose](examples/sult1a3/figures/top1.png) | ![top2](examples/sult1a3/figures/top2.png) |
 | ![top3](examples/sult1a3/figures/top3.png) | ![site overview](examples/sult1a3/figures/site_overview.png) |
 
-Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py):
+Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py)
+and PyMOL:
 
 ```sh
-~/miniforge3/envs/pymol-render/bin/pymol -cq scripts/render_top_poses.py -- \
+pymol -cq scripts/render_top_poses.py -- \
     --results out/ga_results.csv --poses out/poses \
     --receptor examples/sult1a3/receptor.pdb --out out/figures
 ```
 
-Production runs are the same shape, larger: `--islands 8 --pop 50 --gens 14
---target-molecules 1000` runs hundreds of hours of docking; size it to your
-patience.
+Production runs are the same shape, larger: `--islands 8 --pop 50 --gens 14`
+is ~5,600 evaluations — about 14 hours of docking at this example's ~9 s per
+molecule on 4 cores. Size the run to your patience.
 
 Your own seeds only need a CSV with a `smiles` column; your own target needs
 a receptor PDB and a box config JSON.
@@ -217,8 +221,8 @@ python -m ga_molgen.cli fragment --seeds SEEDS.CSV [--seeds MORE.CSV ...]
 
 python -m ga_molgen.cli ga --fragments fragments.csv --config target.json
              [--workdir DIR] [--fitness vina_docking|random|...]
-             [--islands 4] [--pop 20] [--gens 5] [--max-substituents 3]
-             [--target-molecules N]
+             [--fitness-extra JSON] [--islands 4] [--pop 20] [--gens 5]
+             [--max-substituents 3] [--target-molecules N]
              [--min-heavy-atoms 8] [--max-heavy-atoms 45] [--max-mw 600]
              [--mutation-rate 0.7] [--tournament-k 2] [--elitism 1]
              [--seed 2026] [--max-scaffolds 200] [--max-subs-vocab 200]
