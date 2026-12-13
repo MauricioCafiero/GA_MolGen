@@ -21,9 +21,15 @@ import sys
 from pymol import cmd
 
 
+LAVENDER = [0.79, 0.75, 0.91]         # ribbon colour
+LAVENDER_PALE = [0.88, 0.85, 0.96]    # pocket surface colour
+
+
 def pocket_scene(centre_obj, visible_objects):
-    """Cartoon + 7 A pocket surface around centre_obj; only the ligands in
-    visible_objects are displayed, centred in the view."""
+    """Lavender ribbon + 7 A pocket surface around centre_obj; only the
+    ligand in centre_obj is displayed, centred in the view."""
+    cmd.set_color("lavender", LAVENDER)
+    cmd.set_color("lavender_pale", LAVENDER_PALE)
     cmd.hide("everything")
     for obj in visible_objects:
         cmd.enable(obj)
@@ -31,12 +37,12 @@ def pocket_scene(centre_obj, visible_objects):
         if obj != centre_obj:
             cmd.disable(obj)
     cmd.show("cartoon", "polymer")
-    cmd.color("grey70", "polymer")
-    cmd.set("cartoon_transparency", 0.85)
+    cmd.color("lavender", "polymer")
+    cmd.set("cartoon_transparency", 0.9)
     cmd.select("pocket", f"polymer within 7.0 of {centre_obj}")
     cmd.show("surface", "pocket and polymer")
-    cmd.color("grey80", "pocket and polymer")
-    cmd.set("transparency", 0.45)
+    cmd.color("lavender_pale", "pocket and polymer")
+    cmd.set("transparency", 0.6)
     for obj in visible_objects:
         cmd.show("sticks", obj)
     cmd.orient(centre_obj)
@@ -72,6 +78,9 @@ def main():
     cmd.bg_color("white")
     cmd.set("ray_opaque_background", 0)
     cmd.set("ray_shadows", 0)
+    # transparent surfaces are seen from both sides here: light the back
+    # faces too, or the pocket interior renders black
+    cmd.set("two_sided_lighting", 1)
     cmd.load(receptor)
 
     colours = ("gold", "marine", "forest")
@@ -97,12 +106,12 @@ def main():
         cmd.enable(obj)
         cmd.show("sticks", obj)
     cmd.show("cartoon", "polymer")
-    cmd.set("cartoon_transparency", 0.85)
+    cmd.color("lavender", "polymer")
+    cmd.set("cartoon_transparency", 0.9)
     cmd.select("pocket", "polymer within 7.0 of top1")
     cmd.show("surface", "pocket and polymer")
-    cmd.color("grey70", "polymer")
-    cmd.color("grey80", "pocket and polymer")
-    cmd.set("transparency", 0.45)
+    cmd.color("lavender_pale", "pocket and polymer")
+    cmd.set("transparency", 0.6)
     cmd.orient("top1")
     cmd.zoom("top1", 8)
     cmd.ray(1200, 900)

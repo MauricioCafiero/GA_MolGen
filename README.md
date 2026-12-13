@@ -9,7 +9,7 @@ What "measures best" is entirely up to you: every candidate is scored by a
 pluggable fitness test behind a one-method Python interface
 ([your own test](#using-your-own-fitness-test) is ~20 lines of code). The
 shipped test docks each candidate into a protein binding site with AutoDock
-Vina — the classic measure of a molecule worth making — and is the default.
+Vina, and is the default.
 
 ## How it works
 
