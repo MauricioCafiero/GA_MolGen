@@ -29,9 +29,10 @@ LAVENDER = [0.60, 0.51, 0.85]         # ribbon colour — clearly lavender on wh
 LAVENDER_PALE = [0.89, 0.86, 0.96]    # pocket surface colour
 
 
-def pocket_scene(centre_obj, visible_objects):
+def pocket_scene(centre_obj, visible_objects, with_crystal=True):
     """Lavender ribbon + 7 A pocket surface around centre_obj; only the
-    ligand in centre_obj is displayed, centred in the view."""
+    ligand in centre_obj is displayed, centred in the view. The
+    crystallographic ligand, when loaded, is always shown for reference."""
     cmd.set_color("lavender", LAVENDER)
     cmd.set_color("lavender_pale", LAVENDER_PALE)
     cmd.hide("everything")
@@ -49,6 +50,9 @@ def pocket_scene(centre_obj, visible_objects):
     cmd.set("transparency", 0.7)
     for obj in visible_objects:
         cmd.show("sticks", obj)
+    if with_crystal and "crystal" in cmd.get_names("objects"):
+        cmd.enable("crystal")
+        cmd.show("sticks", "crystal")
     cmd.orient(centre_obj)
     cmd.zoom(centre_obj, 8)
 
@@ -101,6 +105,13 @@ def main():
         cmd.color(colours[i - 1], f"elem C and top{i}")
         objects.append(f"top{i}")
 
+    # the pocket's own crystallographic ligand, for comparison, in magenta —
+    # shown in every image
+    if crystal and os.path.exists(crystal):
+        cmd.load(crystal, "crystal")
+        cmd.util.cbac("crystal")
+        cmd.color("magenta", "elem C and crystal")
+
     # --- one image per ligand
     for obj in objects:
         pocket_scene(obj, objects)
@@ -112,14 +123,6 @@ def main():
     for obj in objects:
         cmd.enable(obj)
         cmd.show("sticks", obj)
-    # the pocket's own crystallographic ligand, for comparison, in magenta
-    if crystal and os.path.exists(crystal):
-        cmd.load(crystal, "crystal")
-        cmd.enable("crystal")
-        cmd.show("sticks", "crystal")
-        cmd.util.cbac("crystal")
-        cmd.color("magenta", "elem C and crystal")
-        cmd.show("sticks", "crystal")
     cmd.show("cartoon", "polymer")
     cmd.color("lavender", "polymer")
     cmd.set("cartoon_transparency", 0.35)
