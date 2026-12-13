@@ -133,8 +133,8 @@ The three best of that run, rendered with the pocket:
 
 | | |
 |---|---|
-| ![top pose](examples/sult1a3/figures/top1.png) | ![top2](examples/sult1a3/figures/top2.png) |
-| ![top3](examples/sult1a3/figures/top3.png) | ![site overview](examples/sult1a3/figures/site_overview.png) |
+| ![top pose](examples/sult1a3/figures/top1.png?v=2) | ![top2](examples/sult1a3/figures/top2.png?v=2) |
+| ![top3](examples/sult1a3/figures/top3.png?v=2) | ![site overview](examples/sult1a3/figures/site_overview.png?v=2) |
 
 Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py)
 and PyMOL:
