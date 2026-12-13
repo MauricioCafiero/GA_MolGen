@@ -21,8 +21,8 @@ import sys
 from pymol import cmd
 
 
-LAVENDER = [0.79, 0.75, 0.91]         # ribbon colour
-LAVENDER_PALE = [0.88, 0.85, 0.96]    # pocket surface colour
+LAVENDER = [0.60, 0.51, 0.85]         # ribbon colour — clearly lavender on white
+LAVENDER_PALE = [0.89, 0.86, 0.96]    # pocket surface colour
 
 
 def pocket_scene(centre_obj, visible_objects):
@@ -38,11 +38,11 @@ def pocket_scene(centre_obj, visible_objects):
             cmd.disable(obj)
     cmd.show("cartoon", "polymer")
     cmd.color("lavender", "polymer")
-    cmd.set("cartoon_transparency", 0.9)
+    cmd.set("cartoon_transparency", 0.35)
     cmd.select("pocket", f"polymer within 7.0 of {centre_obj}")
     cmd.show("surface", "pocket and polymer")
     cmd.color("lavender_pale", "pocket and polymer")
-    cmd.set("transparency", 0.6)
+    cmd.set("transparency", 0.7)
     for obj in visible_objects:
         cmd.show("sticks", obj)
     cmd.orient(centre_obj)
@@ -76,7 +76,9 @@ def main():
 
     cmd.reinitialize()
     cmd.bg_color("white")
-    cmd.set("ray_opaque_background", 0)
+    # solid backgrounds: transparent-background PNGs composite onto the page,
+    # and a pale lavender protein on a GitHub dark page reads as grey on black
+    cmd.set("ray_opaque_background", 1)
     cmd.set("ray_shadows", 0)
     # transparent surfaces are seen from both sides here: light the back
     # faces too, or the pocket interior renders black
@@ -107,11 +109,11 @@ def main():
         cmd.show("sticks", obj)
     cmd.show("cartoon", "polymer")
     cmd.color("lavender", "polymer")
-    cmd.set("cartoon_transparency", 0.9)
+    cmd.set("cartoon_transparency", 0.35)
     cmd.select("pocket", "polymer within 7.0 of top1")
     cmd.show("surface", "pocket and polymer")
     cmd.color("lavender_pale", "pocket and polymer")
-    cmd.set("transparency", 0.6)
+    cmd.set("transparency", 0.7)
     cmd.orient("top1")
     cmd.zoom("top1", 8)
     cmd.ray(1200, 900)
