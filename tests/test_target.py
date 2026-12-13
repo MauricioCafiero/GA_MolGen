@@ -41,3 +41,31 @@ def test_target_molecules_stops(tmp_path):
         ga.write_results(evaluator.cache.values(), results,
                          evaluator.extra_columns)
         evaluator.close()
+
+
+def test_molecule_specification_bounds(tmp_path):
+    from rdkit import Chem
+    seeds = os.path.join(str(tmp_path), "seeds.csv")
+    with open(seeds, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["smiles"]); w.writeheader()
+        for smi in SEEDS:
+            w.writerow({"smiles": smi})
+    lib, _, _ = frag.fragment_seeds_to_csv(
+        [seeds], os.path.join(str(tmp_path), "fragments.csv"), min_count=1,
+        max_scaffolds=20, max_subs=20)
+    spec = ga.validate_spec({"max_heavy_atoms": 3})
+    assert spec["min_heavy_atoms"] == 8   # defaults fill in
+    rng = __import__("random").Random(0)
+    for _ in range(20):
+        genome = ga.random_genome(lib, rng)
+        # a tiny spec rejects everything the vocabulary can assemble
+        assert ga._validate(lib, genome.scaffold_idx, genome.subs,
+                            {"min_heavy_atoms": 8, "max_heavy_atoms": 6,
+                             "max_mw": 600}) is None
+    # and the default spec accepts genomes the default search builds
+    ok = 0
+    for _ in range(20):
+        genome = ga.random_genome(lib, rng)
+        if ga._validate(lib, genome.scaffold_idx, genome.subs) is not None:
+            ok += 1
+    assert ok > 0

@@ -84,10 +84,11 @@ class Genome:
         return Chem.MolToSmiles(assembled)
 
 
-# The same sanity window applied downstream of any generative method, enforced
-# here too so the GA does not spend scoring time on molecules that would be
-# thrown away.
-RDKIT_SANITY = {"min_heavy": 8, "max_heavy": 45, "max_mw": 600.0}
+# The molecule specification, applied before scoring so candidate molecules a
+# campaign would throw away are never generated. Defaults are small-molecule,
+# drug-like; override each part on the command line (--min-heavy-atoms,
+# --max-heavy-atoms, --max-mw).
+MOLECULE_SPEC = {"min_heavy_atoms": 8, "max_heavy_atoms": 45, "max_mw": 600.0}
 
 # Unscored molecules lose every tournament to any real score: fitness is
 # min-compared (lower better), docking scores are negative, so 0.0 is lower
@@ -97,22 +98,39 @@ NO_FITNESS = 0.0
 OPS = ("swap_scaffold", "add_sub", "remove_sub", "replace_sub")
 
 
-def _validate(lib, scaf_idx, subs):
-    """Genome -> valid SMILES inside the sanity window, else None."""
+def validate_spec(spec):
+    """A molecule-specification dict with all three keys, defaults filled."""
+    final = dict(MOLECULE_SPEC)
+    final.update(spec or {})
+    for key in ("min_heavy_atoms", "max_heavy_atoms", "max_mw"):
+        if key not in final:
+            raise ValueError(f"molecule specification missing {key!r}")
+    return final
+
+
+def _valid_mol(mol, spec):
+    """A molecule that satisfies the molecule specification, or None."""
+    if mol is None:
+        return None
+    if (spec["min_heavy_atoms"] <= mol.GetNumHeavyAtoms()
+            <= spec["max_heavy_atoms"]
+            and Descriptors.MolWt(mol) <= spec["max_mw"]):
+        return mol
+    return None
+
+
+def _validate(lib, scaf_idx, subs, spec=None):
+    """Genome -> valid SMILES under the molecule specification, else None."""
+    spec = spec or MOLECULE_SPEC
     smi = Genome.build_smiles(lib, scaf_idx, subs)
     if smi is None:
         return None
-    mol = Chem.MolFromSmiles(smi)
-    if mol is None:
-        return None
-    if not (RDKIT_SANITY["min_heavy"] <= mol.GetNumHeavyAtoms()
-            <= RDKIT_SANITY["max_heavy"]) \
-            or Descriptors.MolWt(mol) > RDKIT_SANITY["max_mw"]:
+    if _valid_mol(Chem.MolFromSmiles(smi), spec) is None:
         return None
     return smi
 
 
-def random_genome(lib, rng):
+def random_genome(lib, rng, spec=None):
     for _ in range(200):
         scaf_idx = rng.randrange(len(lib.scaffolds))
         locs = lib.points[scaf_idx]
@@ -121,13 +139,13 @@ def random_genome(lib, rng):
         k = rng.randint(0, min(3, len(locs)))
         chosen = rng.sample(locs, k) if k else []
         subs = {loc: rng.randrange(len(lib.subs)) for loc in chosen}
-        smi = _validate(lib, scaf_idx, subs)
+        smi = _validate(lib, scaf_idx, subs, spec)
         if smi is not None:
             return Genome(scaf_idx, subs, smi)
     raise RuntimeError("could not build a valid random genome after 200 tries")
 
 
-def mutate(lib, genome, rng, max_subs=3):
+def mutate(lib, genome, rng, max_subs=3, spec=None):
     """Four operators: swap the scaffold; add, remove or replace a
     substituent. An operator that finds no room to work (no free positions,
     nothing to remove) hands the job to another one, and after 50 failed
@@ -163,13 +181,13 @@ def mutate(lib, genome, rng, max_subs=3):
             else:
                 op = "add_sub"
                 continue
-        smi = _validate(lib, new_scaf, new_subs)
+        smi = _validate(lib, new_scaf, new_subs, spec)
         if smi is not None:
             return Genome(new_scaf, new_subs, smi)
     return genome
 
 
-def crossover(lib, a, b, rng, max_subs=3):
+def crossover(lib, a, b, rng, max_subs=3, spec=None):
     """Same scaffold: per position, take either parent's substituent.
     Different scaffolds: clone one parent and fold in one substituent value
     from the other at a free position."""
@@ -189,7 +207,7 @@ def crossover(lib, a, b, rng, max_subs=3):
         if len(subs) > max_subs:
             subs = {k: subs[k]
                     for k in rng.sample(list(subs.keys()), max_subs)}
-        smi = _validate(lib, scaf_idx, subs)
+        smi = _validate(lib, scaf_idx, subs, spec)
         if smi is not None:
             return Genome(scaf_idx, subs, smi)
     base, other = rng.sample([a, b], 2)
@@ -197,7 +215,7 @@ def crossover(lib, a, b, rng, max_subs=3):
     free = [l for l in lib.points[scaf_idx] if l not in subs]
     if free and other.subs and len(subs) < max_subs:
         subs[rng.choice(free)] = rng.choice(list(other.subs.values()))
-        smi = _validate(lib, scaf_idx, subs)
+        smi = _validate(lib, scaf_idx, subs, spec)
         if smi is not None:
             return Genome(scaf_idx, subs, smi)
     return base
@@ -294,7 +312,7 @@ def _fit(evaluator, genome, island, generation):
 
 def run_island(lib, rng, island, pop_size, gens, evaluator,
                tournament_k=2, elitism=1, mutation_rate=0.7, max_subs=3,
-               log=None, target_molecules=None, exhausted=None):
+               spec=None, log=None, target_molecules=None, exhausted=None):
     """One independent population, evolved for `gens` generations with
     fitness from `evaluator`. Several small islands rather than one big
     population: a single population converges and stops producing new
@@ -303,7 +321,7 @@ def run_island(lib, rng, island, pop_size, gens, evaluator,
 
     `exhausted` is called after every generation; the generation loop ends
     early when --target-molecules is reached (see run_search)."""
-    population = [random_genome(lib, rng) for _ in range(pop_size)]
+    population = [random_genome(lib, rng, spec) for _ in range(pop_size)]
     fitness = {id(g): _fit(evaluator, g, island, 0) for g in population}
 
     for gen in range(1, gens + 1):
@@ -316,7 +334,7 @@ def run_island(lib, rng, island, pop_size, gens, evaluator,
 
         while len(next_pop) < pop_size:
             child = crossover(lib, tournament(), tournament(), rng,
-                              max_subs=max_subs)
+                              max_subs=max_subs, spec=spec)
             if rng.random() < mutation_rate:
                 child = mutate(lib, child, rng, max_subs=max_subs)
             next_pop.append(child)
@@ -337,7 +355,7 @@ def run_island(lib, rng, island, pop_size, gens, evaluator,
 
 def run_search(lib, evaluator, islands=4, pop_size=20, gens=5, seed=2026,
                tournament_k=2, elitism=1, mutation_rate=0.7, max_subs=3,
-               target_molecules=None, verbose=True):
+               spec=None, target_molecules=None, verbose=True):
     """The whole search: `islands` independent populations, run in sequence
     and seeded from one RNG, so a whole run is reproducible from --seed.
 
@@ -354,7 +372,7 @@ def run_search(lib, evaluator, islands=4, pop_size=20, gens=5, seed=2026,
         island_best, island_fitness = run_island(
             lib, rng, island, pop_size, gens, evaluator,
             tournament_k=tournament_k, elitism=elitism,
-            mutation_rate=mutation_rate, max_subs=max_subs,
+            mutation_rate=mutation_rate, max_subs=max_subs, spec=spec,
             exhausted=exhausted)
         if best_genome is None or island_fitness < best_fitness:
             best_genome, best_fitness = island_best, island_fitness

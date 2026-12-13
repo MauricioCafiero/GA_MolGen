@@ -84,13 +84,17 @@ def cmd_ga(args):
         print(f"resuming: {len(done)} molecules already scored")
     evaluator = ga.Evaluator(lib, fitness_test, results_path, done=done)
 
+    spec = ga.validate_spec({
+        k: v for k, v in (("min_heavy_atoms", args.min_heavy_atoms),
+                          ("max_heavy_atoms", args.max_heavy_atoms),
+                          ("max_mw", args.max_mw)) if v is not None})
     try:
         best_genome, best_fitness, hit_target = ga.run_search(
             lib, evaluator, islands=args.islands, pop_size=args.pop,
             gens=args.gens, seed=args.seed,
             tournament_k=args.tournament_k, elitism=args.elitism,
             mutation_rate=args.mutation_rate, max_subs=args.max_substituents,
-            target_molecules=args.target_molecules,
+            spec=spec, target_molecules=args.target_molecules,
             verbose=not args.quiet)
     finally:
         # rewrite the full results file, best first, from the cache
@@ -175,6 +179,15 @@ def main(argv=None):
     p_ga.add_argument("--elitism", type=int, default=1)
     p_ga.add_argument("--seed", type=int, default=2026,
                       help="RNG seed; a whole run is reproducible from it")
+    p_ga.add_argument("--min-heavy-atoms", type=int, default=None,
+                      help="molecule specification: smallest heavy-atom count "
+                           "generated (default 8)")
+    p_ga.add_argument("--max-heavy-atoms", type=int, default=None,
+                      help="molecule specification: largest heavy-atom count "
+                           "generated (default 45)")
+    p_ga.add_argument("--max-mw", type=float, default=None,
+                      help="molecule specification: largest molecular weight "
+                           "generated (default 600 Da)")
     p_ga.add_argument("--target-molecules", type=int, default=None,
                       help="stop as soon as this many unique molecules have "
                            "been scored (default: none -- the full island x "

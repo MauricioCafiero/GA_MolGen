@@ -110,6 +110,10 @@ are the same shape, larger: `--islands 8 --pop 50 --gens 14 --target-molecules
 Your own seeds only need a CSV with a `smiles` column; your own target needs
 a receptor PDB and a box config JSON.
 
+Generated molecules are constrained by a **molecule specification** —
+defaults 8–45 heavy atoms and ≤ 600 Da, small-molecule/drug-like. Override
+per run with `--min-heavy-atoms`, `--max-heavy-atoms` and `--max-mw`.
+
 ## Using your own target
 
 Create a receptor config JSON (the format of `examples/sult1a3/sult1a3.json`):
@@ -147,7 +151,9 @@ class ShapeFitness(FitnessTest):
         return {"fitness": -7.2, "volume": 312.5}
 ```
 
-`fitness` is minimised; return `None` for a molecule that cannot be used, and
+`fitness` is **minimised** (lower = better, as for docking scores) — if your
+test scores in a direction where higher is better, return the negative. Return
+`None` for a molecule that cannot be used, and
 the GA treats it as unfit. Extra returned keys are written alongside. Register
 your test in a small script, then run the search from Python:
 
@@ -177,6 +183,7 @@ ga-molgen ga --fragments fragments.csv --config target.json
              [--workdir DIR] [--fitness vina_docking|random|...]
              [--islands 4] [--pop 20] [--gens 5] [--max-substituents 3]
              [--target-molecules N]
+             [--min-heavy-atoms 8] [--max-heavy-atoms 45] [--max-mw 600]
              [--mutation-rate 0.7] [--tournament-k 2] [--elitism 1]
              [--seed 2026] [--max-scaffolds 200] [--max-subs-vocab 200]
              [--exhaustiveness 8] [--num-modes 9] [--cpu 6]
