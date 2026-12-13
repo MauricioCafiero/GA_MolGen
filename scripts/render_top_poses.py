@@ -6,13 +6,17 @@ directory of pose SDFs and the receptor PDB, ranks rows by fitness, and renders:
   <out>/top1.png            the best molecule in its site (cartoon + pocket
                             surface, ligand sticks, element-coloured)
   <out>/top2.png, top3.png  the next two
-  <out>/site_overview.png   pocket surface with all top three overlaid
+  <out>/site_overview.png   pocket surface with all top three overlaid, and
+                            (--crystal-ligand given) the site's own
+                            crystallographic ligand in magenta for comparison
 
 Run with a PyMOL interpreter, NOT the repo venv:
 
     pymol -cq scripts/render_top_poses.py -- \
         --results out/ga_results.csv --poses out/poses \
-        --receptor examples/sult1a3/receptor.pdb --out out/figures
+        --receptor examples/sult1a3/receptor.pdb \
+        --crystal-ligand examples/sult1a3/crystal_ligand.pdb \
+        --out out/figures
 """
 import csv
 import os
@@ -58,6 +62,7 @@ def main():
     results = opt("--results")
     poses = opt("--poses")
     receptor = opt("--receptor")
+    crystal = opt("--crystal-ligand")
     out = opt("--out", "figures")
     n_top = int(opt("--top", "3"))
     for needed in (results, poses, receptor):
@@ -107,6 +112,14 @@ def main():
     for obj in objects:
         cmd.enable(obj)
         cmd.show("sticks", obj)
+    # the pocket's own crystallographic ligand, for comparison, in magenta
+    if crystal and os.path.exists(crystal):
+        cmd.load(crystal, "crystal")
+        cmd.enable("crystal")
+        cmd.show("sticks", "crystal")
+        cmd.util.cbac("crystal")
+        cmd.color("magenta", "elem C and crystal")
+        cmd.show("sticks", "crystal")
     cmd.show("cartoon", "polymer")
     cmd.color("lavender", "polymer")
     cmd.set("cartoon_transparency", 0.35)

@@ -136,10 +136,12 @@ pocket surface pale, scores from the table above):
 |:---:|:---:|:---:|
 | ![best molecule, -10.24 kcal/mol](examples/sult1a3/figures/top1.png?v=2) | ![2nd, -9.90](examples/sult1a3/figures/top2.png?v=2) | ![3rd, -9.87](examples/sult1a3/figures/top3.png?v=2) |
 
-All three overlaid on the same pocket — the overlay is a summary, not a
-fourth molecule:
+All three overlaid on the same pocket, with the site's crystallographic
+dopamine in magenta for comparison (`crystal_ligand.pdb`, coordinates from the
+2A3R structure; the magenta sticks are a reference, not one of the generated
+molecules):
 
-![all three best overlaid in the site](examples/sult1a3/figures/site_overview.png?v=2)
+![all three best overlaid in the site, crystallographic dopamine in magenta](examples/sult1a3/figures/site_overview.png?v=3)
 
 Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py)
 and PyMOL:
