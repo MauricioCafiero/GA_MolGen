@@ -129,12 +129,17 @@ mol00008,NCCc1ccc2c(=O)cc(-c3ccccc3-c3c[nH]c4ccc(O)cc34)oc2c1,1,0,30,-9.90,-9.90
 mol00029,O=C(C=Cc1ccc(-c2ccc(F)cc2F)cc1)OCCCc1cccs1,2,1,27,-9.87,-9.87,...
 ```
 
-The three best of that run, rendered with the pocket:
+The three best of that run, rendered in the catechol site (ribbon lavender,
+pocket surface pale, scores from the table above):
 
-| | |
-|---|---|
-| ![top pose](examples/sult1a3/figures/top1.png?v=2) | ![top2](examples/sult1a3/figures/top2.png?v=2) |
-| ![top3](examples/sult1a3/figures/top3.png?v=2) | ![site overview](examples/sult1a3/figures/site_overview.png?v=2) |
+| best, −10.24 | 2nd, −9.90 | 3rd, −9.87 |
+|:---:|:---:|:---:|
+| ![best molecule, -10.24 kcal/mol](examples/sult1a3/figures/top1.png?v=2) | ![2nd, -9.90](examples/sult1a3/figures/top2.png?v=2) | ![3rd, -9.87](examples/sult1a3/figures/top3.png?v=2) |
+
+All three overlaid on the same pocket — the overlay is a summary, not a
+fourth molecule:
+
+![all three best overlaid in the site](examples/sult1a3/figures/site_overview.png?v=2)
 
 Images made with [scripts/render_top_poses.py](scripts/render_top_poses.py)
 and PyMOL:
