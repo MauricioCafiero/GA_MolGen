@@ -1,7 +1,7 @@
 """Render README-ready PyMOL images of a GA run's top-scoring molecules.
 
-Takes a ga_results.csv (as written by `ga-molgen ga`), a directory of pose
-SDFs and the receptor PDB, ranks rows by fitness, and renders:
+Takes a ga_results.csv (as written by `python -m ga_molgen.cli ga`), a
+directory of pose SDFs and the receptor PDB, ranks rows by fitness, and renders:
 
   <out>/top1.png            the best molecule in its site (cartoon + pocket
                             surface, ligand sticks, element-coloured)
