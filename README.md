@@ -1,0 +1,208 @@
+# GA_MolGen
+
+A genetic algorithm for molecular generation. Give it a seed set of molecules;
+it fragments them into chemical building blocks, recombines those building
+blocks into new molecules, and breeds the fittest ones — where fitness is an
+AutoDock Vina docking score against your receptor — until it has produced a
+library of candidates worth a closer look.
+
+## How it works
+
+**1. Fragmentation** (`ga-molgen fragment`). Every seed molecule is cut two ways:
+
+- **Scaffolds** — the Bemis–Murcko ring systems of the seeds. These are the
+  backbones the GA will build on.
+- **Substituents** — BRICS fragments carrying exactly *one* attachment point,
+  capped at a size you choose (default 10 heavy atoms) and de-duplicated
+  (default: must be seen at least twice). Each substituent keeps the marker of
+  where BRICS cut it, so later assembly bonds in exactly the right place
+  rather than guessing.
+
+**2. Evolution** (`ga-molgen ga`). A molecule's *genome* is one scaffold plus up
+to three substituents at open ring positions. The GA assembles the genome with
+RDKit and scores the assembled molecule. Individuals are selected by
+tournament, paired by crossover (two parents on the same scaffold mix their
+substituents per-position; parents on different scaffolds exchange one
+substituent), and mutated by one of four operators — swap the scaffold; add,
+remove or replace a substituent. Search runs over several small island
+populations with elitism, which produces more distinct molecules than a single
+converging population.
+
+**3. Fitness**. Every assembled molecule goes through one scoring path, so
+scores are comparable across the whole run:
+
+- SMILES → 3D conformer (RDKit ETKDG + MMFF) → PDBQT, via Open Babel
+- receptor PDB → rigid PDBQT, via Open Babel
+- AutoDock Vina (≥ 1.2) docks into a box you specify
+- the top pose whose heavy-atom centroid falls within `site_radius` of the box
+  centre becomes the fitness; both the raw top-pose score and the in-site score
+  are always recorded, so the filter's effect is auditable
+
+Fitness is **lower = better** (as for docking scores), and results are cached
+by canonical SMILES, so a molecule reached twice is never scored twice. Every
+score is appended to the results CSV as it happens, a killed run can be
+relaunched and resumes exactly where it stopped.
+
+## Installation
+
+Requirements: Python ≥ 3.10, **rdkit**, **openbabel** (the `obabel` CLI) and
+an **AutoDock Vina ≥ 1.2** binary.
+
+```sh
+git clone https://github.com/MauricioCafiero/GA_MolGen
+cd GA_MolGen
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .          # installs rdkit + openbabel-wheel and the ga-molgen CLI
+```
+
+`openbabel-wheel` provides the `obabel` command. Install Vina from conda-forge
+(e.g. `mamba install -n my_env -c conda-forge vina`) or however you prefer, and
+make it discoverable: either put it on `PATH` or point `VINA_BIN` at it:
+
+```sh
+export VINA_BIN=/path/to/vina
+```
+
+Test that everything is wired:
+
+```sh
+.venv/bin/pytest tests/          # docking test auto-skips if vina is absent
+```
+
+## Quickstart: a worked example on SULT1A3
+
+The `examples/sult1a3/` directory ships a complete example — the human
+phenol sulfotransferase SULT1A3 (PDB `2A3R` chain A): 58 known binders as the
+seed set, the prepared receptor as `receptor.pdb`, and a docking box centred
+on the crystallographic dopamine (the catechol substrate site with the PAP
+cofactor still in place — `sult1a3.json`).
+
+```sh
+# 1. fragment the seeds
+ga-molgen fragment --seeds examples/sult1a3/seeds.csv --out fragments.csv
+
+# 2. evolve against the receptor
+ga-molgen ga --fragments fragments.csv --config examples/sult1a3/sult1a3.json \
+    --islands 4 --pop 20 --gens 5 --workdir out
+
+# 3. look at the results
+head out/ga_results.csv
+```
+
+A small run (2 islands × 8 molecules × 2 generations, exhaustiveness 8, 4
+cores) docks **39 unique molecules in about 9 minutes** and lands its best at
+**−10.24 kcal/mol** — a benzophenone scaffold carrying a tri-hydroxyphenyl
+substituent, in the catechol site. The top of `out/ga_results.csv` at the same
+settings:
+
+```
+mol_id,smiles,island,generation,n_atoms,fitness,vina_score_insite,...
+mol00021,O=C(c1ccccc1)c1ccc(-c2cc(O)c(O)cc2O)cc1,1,2,23,-10.24,-10.24,...
+mol00008,NCCc1ccc2c(=O)cc(-c3ccccc3-c3c[nH]c4ccc(O)cc34)oc2c1,1,0,30,-9.90,-9.90,...
+mol00029,O=C(C=Cc1ccc(-c2ccc(F)cc2F)cc1)OCCCc1cccs1,2,1,27,-9.87,-9.87,...
+```
+
+Docked poses are saved to `out/poses/*.sdf` for inspection. Production runs
+are the same shape, larger: `--islands 8 --pop 50 --gens 14 --target-molecules
+1000` runs hundreds of hours of docking; size it to your patience.
+
+Your own seeds only need a CSV with a `smiles` column; your own target needs
+a receptor PDB and a box config JSON.
+
+## Using your own target
+
+Create a receptor config JSON (the format of `examples/sult1a3/sult1a3.json`):
+
+```json
+{
+  "receptor_pdb": "receptor.pdb",
+  "center": [50.536, 117.105, -1.369],
+  "box_edge": 16.0,
+  "site_radius": 6.0
+}
+```
+
+`receptor_pdb` is resolved relative to the JSON file itself. `center` is in
+Angstroms; `box_edge` is the cubic docking-box edge; `site_radius` is the
+in-site pose-filter radius (default 6 Å). If you have no known binding site,
+box your ligand's position from a co-crystal structure or a blind-docking run
+— then set `site_radius` generously.
+
+## Using your own fitness test
+
+The GA does not know about docking: it only consumes a number per molecule.
+Any test that plugs into the one-method interface works in its place:
+
+```python
+from ga_molgen.fitness import FitnessTest, register
+
+@register
+class ShapeFitness(FitnessTest):
+    name = "shape"          # select with: ga-molgen ga --fitness shape
+    columns = ["volume"]     # extra columns written to the results CSV
+
+    def score(self, smiles):
+        ...
+        return {"fitness": -7.2, "volume": 312.5}
+```
+
+`fitness` is minimised; return `None` for a molecule that cannot be used, and
+the GA treats it as unfit. Extra returned keys are written alongside. Register
+your test in a small script, then run the search from Python:
+
+```python
+from ga_molgen import fragments, ga
+import myfitness
+
+lib, _, _ = fragments.fragment_seeds_to_csv(["seeds.csv"], "fragments.csv")
+evaluator = ga.Evaluator(lib, myfitness.ShapeFitness(), "ga_results.csv")
+best, best_fitness = ga.run_search(lib, evaluator, islands=4, pop_size=20, gens=5)
+ga.write_results(evaluator.cache.values(), "ga_results.csv", evaluator.extra_columns)
+evaluator.close()
+```
+
+Two tests ship built in: `vina_docking` (the default) and `random`, a
+deterministic stand-in that needs no external tools — handy for a pipeline
+smoke test (`ga-molgen ga --fitness random ...`) on any machine.
+
+## CLI reference
+
+```
+ga-molgen fragment --seeds SEEDS.CSV [--seeds MORE.CSV ...]
+                   [--out fragments.csv] [--max-sub-heavy 10]
+                   [--min-count 2] [--max-scaffolds 200] [--max-subs 200]
+
+ga-molgen ga --fragments fragments.csv --config target.json
+             [--workdir DIR] [--fitness vina_docking|random|...]
+             [--islands 4] [--pop 20] [--gens 5] [--max-substituents 3]
+             [--target-molecules N]
+             [--mutation-rate 0.7] [--tournament-k 2] [--elitism 1]
+             [--seed 2026] [--max-scaffolds 200] [--max-subs-vocab 200]
+             [--exhaustiveness 8] [--num-modes 9] [--cpu 6]
+             [--dock-seed 42] [--vina-bin PATH] [--quiet]
+```
+
+## Outputs
+
+| file | contents |
+|---|---|
+| `fragments.csv` | the vocabulary: one row per scaffold/substituent, with frequency |
+| `out/ga_results.csv` | every unique molecule the search visited, best first: SMILES, island, generation, scaffold, substituent count, fitness, plus the fitness test's own columns (docking: top-pose and in-site scores, pose statistics, pose SDF paths) |
+| `out/poses/*.sdf` | full docked pose ensembles, one file per molecule |
+| `out/summary.json` | the run's best molecule and settings |
+
+## Limitations
+
+- Fitness is Vina's fast, approximate scoring function: it ranks candidates,
+  it does not predict affinity. Anything near the top deserves a closer
+  look (more exhaustive docking, MD, etc.), not a synthesis order.
+- The GA explores combinations of seed scaffolds and substituents — its
+  chemical space is bounded by the seed set. Broader scaffolds need broader
+  seeds.
+- One receptor per `ga-molgen ga` run: multi-target de-prioritisation means
+  running one search per target and comparing the result files.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

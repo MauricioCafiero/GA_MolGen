@@ -1,0 +1,8 @@
+{
+  "receptor_pdb": "receptor.pdb",
+  "center": [50.536, 117.105, -1.369],
+  "box_edge": 16.0,
+  "site_radius": 6.0,
+  "center_definition": "centroid of crystal dopamine (LDP) heavy atoms, chain A of PDB 2A3R; the catechol (binding) site of human SULT1A3, cofactor PAP kept",
+  "receptor_source": "PDB 2A3R chain A, crystal ligand dopamine (LDP) removed, the spent cofactor PAP (residue A3P) kept in place"
+}

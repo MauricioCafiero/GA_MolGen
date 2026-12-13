@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# outputs
+out/
+workdir*/
+*.pdbqt
+*.sdf
+fragments.csv
+ga_results.csv
+summary.json
+
+# data downloaded to run examples, and scratch
+examples/*/receptor.pdbqt
+examples/*/poses/
+out_sample/
